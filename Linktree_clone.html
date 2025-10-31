@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>LinkBio — Sederhana Linktree Clone</title>
+  <meta name="description" content="Halaman bio sederhana untuk ditaruh di Instagram bio. Edit link di pengaturan (localStorage)." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa4b2;--accent:#7c3aed;--btn-radius:12px}
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#071023 0%, #0b1220 100%);margin:0;padding:24px;color:#e6eef6}
+    .wrap{width:100%;max-width:520px}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(0,0,0,0.02));border:1px solid rgba(255,255,255,0.03);padding:32px;border-radius:20px;text-align:center;box-shadow:0 6px 30px rgba(2,6,23,0.6)}
+    .avatar{width:112px;height:112px;border-radius:999px;background:linear-gradient(135deg,var(--accent),#2dd4bf);display:inline-grid;place-items:center;font-weight:700;font-size:36px;color:white;margin:0 auto 14px;border:4px solid rgba(255,255,255,0.06)}
+    h1{margin:0;font-size:20px}
+    p.bio{margin:8px 0 20px;color:var(--muted);font-size:14px}
+    .links{display:flex;flex-direction:column;gap:12px;margin-top:8px}
+    .link-btn{display:block;padding:14px 18px;border-radius:var(--btn-radius);text-decoration:none;font-weight:600;border:1px solid rgba(255,255,255,0.04);background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);color:#e6eef6}
+    .link-btn.small{padding:8px 12px;font-size:13px}
+    .footer{margin-top:18px;color:var(--muted);font-size:13px}
+    .top-controls{display:flex;justify-content:flex-end;gap:8px}
+    .icon-btn{background:transparent;border:0;color:var(--muted);cursor:pointer}
+    /* modal */
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.6);z-index:50}
+    .modal.show{display:flex}
+    .modal-card{background:#071022;padding:18px;border-radius:12px;min-width:320px;max-width:720px;border:1px solid rgba(255,255,255,0.04)}
+    label{display:block;font-size:13px;color:var(--muted);margin-top:8px}
+    input[type=text],textarea{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .row{display:flex;gap:8px}
+    .row .col{flex:1}
+    .muted{color:var(--muted);font-size:12px}
+    .danger{color:#ff7b7b}
+    @media (max-width:420px){.card{padding:20px}.avatar{width:96px;height:96px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" id="card">
+      <div class="top-controls">
+        <button class="icon-btn" id="openEdit" title="Edit links (atau buka ?edit=true)">⚙️</button>
+      </div>
+
+      <div class="avatar" id="avatar">NA</div>
+      <h1 id="displayName">Nama Anda</h1>
+      <p class="bio" id="displayBio">Deskripsi singkat — tambahkan kata-kata menarik tentang dirimu.</p>
+
+      <div class="links" id="linksContainer">
+        <!-- tombol link akan di-render di sini -->
+      </div>
+
+      <div class="footer">
+        Buat dengan • LinkBio — Taruh alamat file ini di Instagram bio: <span class="muted">https://your-site.com/linkbio.html</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Edit -->
+  <div class="modal" id="modal">
+    <div class="modal-card">
+      <h3>Edit Link & Profil</h3>
+      <label>Nama</label>
+      <input id="inpName" type="text" placeholder="Nama Anda">
+      <label>Bio</label>
+      <input id="inpBio" type="text" placeholder="Satu kalimat singkat">
+      <label>Avatar (inisial, mis. RS untuk Reza Setiawan)</label>
+      <input id="inpAvatar" type="text" maxlength="2" placeholder="RS">
+
+      <hr style="margin:12px 0;border-color:rgba(255,255,255,0.02)">
+      <div id="linksEditor"></div>
+      <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
+        <button id="addLinkBtn" class="icon-btn">➕ Tambah Link</button>
+        <button id="saveBtn" class="icon-btn">💾 Simpan</button>
+        <button id="closeBtn" class="icon-btn">✖ Tutup</button>
+      </div>
+      <p class="muted" style="margin-top:10px">Data disimpan di browser (localStorage). Untuk publis ulang atau ganti perangkat, edit file HTML atau hosting di GitHub Pages / Netlify.</p>
+    </div>
+  </div>
+
+  <script>
+    // ===== Data default =====
+    const defaultData = {
+      name: 'ini nama',
+      bio: 'Deskripsi singkat — buat kata-kata .',
+      avatar: 'NA',
+      links: [
+        {title: 'YouTube', url: 'https://youtube.com/'},
+        {title: 'Blog', url: 'https://example.com'},
+        {title: 'Kontak (WhatsApp)', url: 'https://wa.me/6281234567890'}
+      ]
+    }
+
+    // ===== Helpers =====
+    const $ = (id) => document.getElementById(id)
+
+    function loadData(){
+      try{
+        const raw = localStorage.getItem('linkbio:data')
+        return raw ? JSON.parse(raw) : defaultData
+      }catch(e){
+        console.error(e)
+        return defaultData
+      }
+    }
+
+    function saveData(d){
+      localStorage.setItem('linkbio:data', JSON.stringify(d))
+    }
+
+    function render(){
+      const data = loadData()
+      $('displayName').textContent = data.name
+      $('displayBio').textContent = data.bio
+      $('avatar').textContent = (data.avatar || data.name || 'NA').slice(0,2).toUpperCase()
+
+      const container = $('linksContainer')
+      container.innerHTML = ''
+      data.links.forEach((l, i)=>{
+        const a = document.createElement('a')
+        a.className = 'link-btn'
+        a.href = l.url
+        a.target = '_blank'
+        a.rel = 'noopener noreferrer'
+        a.textContent = l.title
+        container.appendChild(a)
+      })
+    }
+
+    // ===== Edit modal =====
+    function openModal(){
+      const data = loadData()
+      $('inpName').value = data.name
+      $('inpBio').value = data.bio
+      $('inpAvatar').value = data.avatar || ''
+      renderLinksEditor(data.links)
+      $('modal').classList.add('show')
+    }
+
+    function closeModal(){
+      $('modal').classList.remove('show')
+    }
+
+    function renderLinksEditor(links){
+      const out = $('linksEditor')
+      out.innerHTML = ''
+      links.forEach((l,i)=>{
+        const wrapper = document.createElement('div')
+        wrapper.style.marginTop = '8px'
+        wrapper.innerHTML = `
+          <div class="row">
+            <div class="col"><input data-idx="${i}" class="ln-title" type="text" value="${escapeHtml(l.title)}" placeholder="Judul (mis: YouTube)"></div>
+            <div class="col"><input data-idx="${i}" class="ln-url" type="text" value="${escapeHtml(l.url)}" placeholder="URL (https://)"></div>
+            <div style="width:48px;display:flex;align-items:center;justify-content:center"><button data-del="${i}" class="icon-btn danger">🗑</button></div>
+          </div>
+        `
+        out.appendChild(wrapper)
+      })
+
+      // attach delete handlers
+      out.querySelectorAll('[data-del]').forEach(btn=>{
+        btn.addEventListener('click', (ev)=>{
+          const idx = Number(btn.getAttribute('data-del'))
+          const data = loadData()
+          data.links.splice(idx,1)
+          saveData(data)
+          renderLinksEditor(data.links)
+        })
+      })
+    }
+
+    function escapeHtml(s){ return String(s).replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+
+    // ===== events =====
+    document.addEventListener('DOMContentLoaded', ()=>{
+      render()
+
+      // if url has ?edit=true open modal
+      const params = new URLSearchParams(location.search)
+      if(params.get('edit') === 'true') openModal()
+
+      $('openEdit').addEventListener('click', openModal)
+      $('closeBtn').addEventListener('click', closeModal)
+
+      $('addLinkBtn').addEventListener('click', ()=>{
+        const data = loadData()
+        data.links.push({title: 'Judul baru', url: 'https://'})
+        saveData(data)
+        renderLinksEditor(data.links)
+      })
+
+      $('saveBtn').addEventListener('click', ()=>{
+        const data = loadData()
+        data.name = $('inpName').value || 'Nama Anda'
+        data.bio = $('inpBio').value || ''
+        data.avatar = ($('inpAvatar').value || data.name || '').slice(0,2).toUpperCase()
+
+        // read editors
+        const titles = Array.from(document.querySelectorAll('.ln-title')).map(el=>el.value)
+        const urls = Array.from(document.querySelectorAll('.ln-url')).map(el=>el.value)
+        data.links = titles.map((t,i)=>({title: t || 'Link', url: urls[i] || '#'}))
+
+        saveData(data)
+        render()
+        renderLinksEditor(data.links)
+        closeModal()
+      })
+
+      // allow pressing 'e' to open editor (quick shortcut)
+      document.addEventListener('keydown', (ev)=>{ if(ev.key === 'e') openModal() })
+
+    })
+
+    // initial render
+    // (already called on DOMContentLoaded)
+  </script>
+</body>
+</html>
